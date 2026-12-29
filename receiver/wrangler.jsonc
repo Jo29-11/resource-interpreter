@@ -1,0 +1,10 @@
+{
+  "name": "resource-receiver",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Values set in the Cloudflare dashboard are kept when a new version is deployed.
+  "keep_vars": true,
+  // Logs show whether a message arrived and why it was ignored. They never contain its text.
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,77 @@
+name: Incoming message
+on:
+  repository_dispatch:
+    types: [incoming_message]
+  schedule:
+    # Try waiting items again, for example after the Claude plan's limit was reached.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: items
+  queue: max
+jobs:
+  check:
+    # Never process anything in a public repo. Scheduled runs don't say in advance whether it is one.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      private: ${{ steps.repo.outputs.private }}
+    steps:
+      - id: repo
+        run: echo "private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  interpret:
+    needs: check
+    if: needs.check.outputs.private == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MEDIA_DIR: /tmp/media
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The newest state, not the one from when the message arrived.
+          ref: ${{ github.ref_name }}
+
+      - name: Record the message
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 scripts/record_message.py
+          # Saved right away, so nothing is lost if a later step fails.
+          scripts/save.sh "Record an incoming message" items
+
+      - id: items
+        run: echo "waiting=$(python3 scripts/library.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        if: steps.items.outputs.waiting != '0'
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install what the interpreter needs
+        if: steps.items.outputs.waiting != '0'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q -r requirements.txt
+          npm install -g --silent @anthropic-ai/claude-code@2.1.358
+
+      - uses: actions/cache@v5
+        if: github.event_name == 'repository_dispatch' && steps.items.outputs.waiting != '0'
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small
+      - name: Read the video or picture
+        if: github.event_name == 'repository_dispatch' && steps.items.outputs.waiting != '0'
+        run: python3 scripts/read_media.py "$MEDIA_DIR"
+
+      - name: Interpret
+        if: steps.items.outputs.waiting != '0'
+        run: python3 scripts/interpret.py
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: Save to this private repo
+        if: always() && steps.items.outputs.waiting != '0'
+        run: scripts/save.sh "Interpret saved items" items .claude/skills

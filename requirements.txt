@@ -1,0 +1,4 @@
+# faster-whisper 1.2.1 can't open files with av 18 or later.
+av==17.1.0
+faster-whisper==1.2.1
+pillow==13.0.0

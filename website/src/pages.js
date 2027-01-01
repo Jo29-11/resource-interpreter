@@ -68,7 +68,7 @@ export function listPage({ view, counts, entries, filters, facets, page: number,
   const topicLinks = inView.map(chip).join("") +
     (rest.length ? `<details class="more-topics"><summary>${rest.length} more</summary><div class="topics">${rest.map(chip).join("")}</div></details>` : "");
   const empty = view === "preliminary"
-    ? "Nothing saved yet. Share a reel to your inbox account and it shows up here."
+    ? "Nothing saved yet. Share a reel to your bot or inbox account and it shows up here."
     : "No resources yet. Open something under Preliminary and press Use this.";
   const filteredOut = q || type || topic;
   const rows = entries.map((entry) => (view === "preliminary" ? itemRow(entry) : resourceRow(entry))).join("");

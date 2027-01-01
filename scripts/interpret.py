@@ -65,6 +65,7 @@ def gather(record, folder):
     material = {
         "channel": record.get("channel"),
         "typed_by_the_user": record.get("text"),
+        "authors": [a["author"] for a in record.get("attachments") or [] if a.get("author")],
         "captions": [a["caption"] for a in record.get("attachments") or [] if a.get("caption")],
         "speech": "\n\n".join(f["speech"] for f in found if f["speech"])[:MAX_SPEECH] or None,
         "could_not_read": [problem for f in found for problem in f["problems"]],
@@ -150,7 +151,9 @@ def interpret(path, skills=skill_file.SKILLS):
     record = json.loads(path.read_text(encoding="utf-8"))
     content = gather(record, folder)
     if content is None:
-        record.update(kind="unread", title=None, summary="Only a link or an empty message arrived, so there was nothing to read.")
+        closed = [check["reason"] for a in record.get("attachments") or [] if (check := a.get("page_check")) and not check["opened"]]
+        record.update(kind="unread", title=None, summary=closed[0] if closed else
+                      "Only a link or an empty message arrived, so there was nothing to read.")
         write_json(path, record)
         return record
 

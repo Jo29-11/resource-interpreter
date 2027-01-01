@@ -1,10 +1,11 @@
 // Receives messages from every connected channel and hands them to the private GitHub repo.
-// Each channel lives in channels/ and answers at its own address, such as /instagram.
+// Each channel lives in channels/ and answers at its own address, such as /telegram.
 // It stores nothing. If GitHub can't be reached it answers 500, so the sender retries later.
 
 import instagram from "./channels/instagram.js";
+import telegram from "./channels/telegram.js";
 
-const CHANNELS = { instagram };
+const CHANNELS = { telegram, instagram };
 const TYPES = ["skill", "software", "project", "other"];
 
 export default {
@@ -44,20 +45,23 @@ async function receive(name, channel, request, env) {
   }
   if (messages.length === 0) console.log(`A genuine ${name} request had no new message in it, such as a read receipt`);
 
+  let answer;
   try {
     for (const message of messages) {
       const sender = await channel.allowedSender(message.sender, env);
-      if (sender) {
-        await sendToGitHub("incoming_message", { message: { channel: name, ...message, sender } }, env);
-      } else {
+      if (!sender) {
         console.log(`Ignored a ${name} message from a sender who is not on the list`);
+        continue;
       }
+      const problem = channel.cannotSave?.(message) ?? null;
+      if (!problem) await sendToGitHub("incoming_message", { message: { channel: name, ...message, sender } }, env);
+      answer = channel.answer?.(message, problem);
     }
   } catch (error) {
     console.error(error.message);
     return new Response("Try again later", { status: 500 });
   }
-  return new Response("OK");
+  return answer ?? new Response("OK");
 }
 
 // The website knows who is logged in and sends that username. It can't change the repo itself.

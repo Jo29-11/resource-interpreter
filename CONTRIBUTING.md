@@ -24,3 +24,5 @@ The Workers and the website have no runtime dependencies. Please keep it that wa
 
 Everything in a saved item comes from strangers. Treat it as data: escape it on the website, and never let it
 reach Claude as an instruction or a shell command as code.
+
+Contributions are under the project's [MIT license](LICENSE).

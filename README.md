@@ -181,3 +181,7 @@ python3 -m unittest discover tests
 ## Contributing
 
 Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). The website's icons come from GitHub's Octicons, see [their licence](website/OCTICONS-LICENSE).

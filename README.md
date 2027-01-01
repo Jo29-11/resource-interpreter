@@ -1,12 +1,13 @@
 # Resource Interpreter
 
-Send a reel to your own inbox and get a skill or a structured note that Claude can use. Instagram is
-the first way to send things in; others can be added as separate channels.
+Send a reel to your own inbox and get a skill or a structured note that Claude can use. You share it
+to your own Telegram bot, or send it as an Instagram message. Other ways can be added as separate channels.
 
 ![Resource Manager, the website, filled with made-up items](docs/website.png)
 
-**Status:** early. The interpreter reads captions, speech and pictures. It hasn't handled a real reel
-yet. Pages behind links, such as articles, YouTube videos and arXiv papers, come next.
+**Status:** early. The interpreter reads captions, speech and pictures. Opening links was
+tried with real public reels, but nobody has done a complete fresh setup yet. Other pages behind links, such as
+articles, YouTube videos and arXiv papers, come next.
 
 ## Use it privately
 
@@ -15,25 +16,47 @@ public, and so are any notes saved in it. Processing is skipped if the repo is p
 
 ## Set it up
 
-You need a GitHub account, a Claude subscription, a Cloudflare account, and a Meta developer app with an
-Instagram account that serves as your inbox.
+You need a GitHub account, a Claude subscription, a free Cloudflare account and Telegram. On your computer, install
+[Git](https://git-scm.com), [Node.js](https://nodejs.org) 22 or later and the [GitHub command line tool](https://cli.github.com).
+Then run:
 
-1. Make your private copy, as above.
-2. [Connect your Claude plan](#connect-your-claude-plan).
-3. Deploy the receiver: in Cloudflare, import your private copy as a Worker, name it `resource-receiver` and set
-   the root directory to `receiver`. Then add the [receiver settings](#receiver-settings).
-4. Send a reel from an account on your list to your inbox account. After a few minutes it appears in `items/`.
-5. Optional: add the [website](#website-optional).
+```
+gh auth login
+gh repo create my-resources --private --clone --template Jo29-11/resource-interpreter
+cd my-resources
+node setup.mjs
+```
+
+The script asks for three keys, tells you where to get each one, and does the rest: it saves the keys, puts the
+receiver online and connects your bot. At the end it offers to set up the [website](#website-optional) too.
+
+Then share a reel to your bot. It answers when the note is ready, and the note is in `items/`. You can run the
+script again at any time, for example when a key has expired. Both the Claude token and the GitHub token last about
+a year.
+
+To send reels as Instagram messages instead, see [Instagram messages](#instagram-messages-optional). That takes longer,
+because you need your own Meta developer app.
+
+### What Telegram can open
+
+Instagram reels and posts, as links. The workflow opens them without an Instagram login, using
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) with a browser's fingerprint, so:
+
+- Private, age-restricted and deleted posts don't open. The bot tells you when that happens.
+- It can stop working when Instagram changes something. A current yt-dlp is installed on every run, which usually
+  brings the fix.
+- Instagram's terms restrict automated access. Decide for yourself whether that is fine for your use. Instagram
+  messages are the official way.
 
 ## How it works
 
 1. `receiver/` is a Cloudflare Worker. Each way of sending things in is a **channel** with its own
-   address, such as `/instagram`. The channel checks that a message is genuine and comes from a sender
+   address, such as `/telegram`. The channel checks that a message is genuine and comes from a sender
    on your list. The receiver then passes it to your private repo and stores nothing.
 2. `.github/workflows/incoming-message.yml` runs in your private repo and saves a record in
    `items/<sender>/<id>/item.json`. Notes and other files made from that item belong in the same folder.
-3. If the video arrived, its speech is turned into text and a few still frames are taken, without
-   Claude. The video itself is never saved in the repo.
+3. If the message holds a link to a reel, the workflow opens it. The video's speech is turned
+   into text and a few still frames are taken, without Claude. The video itself is never saved in the repo.
 4. Claude reads the item once, on your own Claude plan, and decides what it becomes.
 
 | The item | What is saved |
@@ -47,6 +70,8 @@ If you send the same reel again, it isn't saved twice, unless you add your own t
 that file if too much or too little becomes a skill.
 
 ## Connect your Claude plan
+
+`setup.mjs` does this for you. By hand:
 
 1. Run `claude setup-token` on your computer and approve it in the browser. The token uses your Claude
    subscription and lasts one year.
@@ -117,8 +142,8 @@ where a message came from:
 ```
 
 1. Add `receiver/src/channels/<name>.js` with `isGenuine`, `readMessages` and `allowedSender`, plus
-   `confirmSetup` if the service checks the address first. `allowedSender` returns the sender's name
-   as it should be stored, or `null` if they are not on the list. `instagram.js` is the example.
+   `confirmSetup` if the service checks the address first, and `cannotSave` and `answer` if it can
+   reply. `allowedSender` returns the sender's name as it should be stored, or `null` if they are not on the list. `telegram.js` is the example.
 2. List it in `CHANNELS` in `receiver/src/index.js`.
 3. If it delivers media, add its servers to `MEDIA_HOSTS` in `scripts/record_message.py`.
 4. Start its setting names with the channel name, such as `WHATSAPP_...`.
@@ -128,20 +153,37 @@ A channel that can't call the receiver can send the same message straight to the
 
 ## Receiver settings
 
+`setup.mjs` fills these in. They are secrets in Cloudflare, and must never be committed.
+
+| Name | What it is |
+| --- | --- |
+| `TELEGRAM_WEBHOOK_SECRET` | A random text that proves a message comes from Telegram |
+| `TELEGRAM_ALLOWED_SENDERS` | Who may send, as `number=name`, separated by commas. The name is the folder in `items/` |
+| `GITHUB_REPO` | Your private copy, as `owner/name` |
+| `GITHUB_TOKEN` | Fine-grained GitHub token for that one repo, with Contents: read and write |
+
+The bot's own token is only in GitHub, as the Actions secret `TELEGRAM_BOT_TOKEN`.
+
+## Instagram messages (optional)
+
+With this, you send reels as direct messages to a second Instagram account, your inbox. You need a Meta developer
+app. Run `setup.mjs` first, or deploy the receiver by hand: in Cloudflare, import your private copy as a Worker, name it
+`resource-receiver` and set the root directory to `receiver`. Then add these secrets in the Worker's settings:
+
 | Name | What it is |
 | --- | --- |
 | `INSTAGRAM_VERIFY_TOKEN` | A random phrase you make up and also enter in Meta's webhook form |
 | `INSTAGRAM_APP_SECRET` | "App secret" from the Meta app under App settings → Basic |
 | `INSTAGRAM_ACCESS_TOKEN` | Token for your inbox account, from "API setup with Unified login" |
 | `INSTAGRAM_ALLOWED_USERNAMES` | Instagram accounts allowed to send, separated by commas |
-| `GITHUB_REPO` | Your private copy, as `owner/name` |
-| `GITHUB_TOKEN` | Fine-grained GitHub token for that one repo, with Contents: read and write |
 
-Store all of them as secrets in Cloudflare, and never commit them.
+In Meta's webhook form, enter `https://<your receiver>/instagram`. Then open
+`https://<your receiver>/instagram?connect=<INSTAGRAM_VERIFY_TOKEN>` once. This switches on messages for the inbox
+account and says whether it worked. Meta also requires the app to be published before it delivers messages. For its
+privacy policy, use `https://<your receiver>/privacy`.
 
-When they are set, open `https://<your receiver>/instagram?connect=<INSTAGRAM_VERIFY_TOKEN>` once. This
-switches on messages for the inbox account and says whether it worked. Meta also requires the app to be
-published before it delivers messages. For its privacy policy, use `https://<your receiver>/privacy`.
+If you use both, give yourself the same name in `TELEGRAM_ALLOWED_SENDERS` as on Instagram. Then everything lands in
+one folder, and the website shows all of it.
 
 ## Website (optional)
 
@@ -157,14 +199,14 @@ The site only reads your private repo. For a change, it asks the receiver, which
 `.github/workflows/choose-resource.yml` or `delete-item.yml`. The two Workers talk to each other inside
 Cloudflare, so the receiver must be deployed first and be in the same Cloudflare account.
 
-Import your private copy into Cloudflare again, name the project `resource-website` and set the root
+`setup.mjs` can do all of this. By hand, import your private copy into Cloudflare again, name the project `resource-website` and set the root
 directory to `website`. If you named the receiver differently, change `service` in `website/wrangler.jsonc`.
-Then add these in the project's settings, as secrets:
+Add these in the project's settings, as secrets:
 
 | Name | What it is |
 | --- | --- |
-| `OWNER` | Your Instagram username, as in `INSTAGRAM_ALLOWED_USERNAMES`. The site shows what this account sent |
-| `LOGIN_1` | The same username, a space, then a password of at least 16 characters. You only type the password |
+| `OWNER` | Your name from `TELEGRAM_ALLOWED_SENDERS` or `INSTAGRAM_ALLOWED_USERNAMES`. The site shows what you sent |
+| `LOGIN_1` | The same name, a space, then a password of at least 16 characters. You only type the password |
 | `GITHUB_REPO` | Your private copy, as `owner/name` |
 | `GITHUB_TOKEN` | A second fine-grained GitHub token for that one repo, with Contents: read-only |
 
@@ -175,6 +217,7 @@ Changing the password signs you out everywhere.
 ```
 (cd receiver && node --test)
 (cd website && node --test)
+node --test tests/setup.test.mjs
 python3 -m unittest discover tests
 ```
 

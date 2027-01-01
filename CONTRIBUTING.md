@@ -1,7 +1,7 @@
 # Contributing
 
 Bug reports, ideas and pull requests are welcome. Good places to start are new
-[channels](README.md#add-a-channel) besides Instagram, and reading pages behind links, such as articles, YouTube
+[channels](README.md#add-a-channel) besides Telegram and Instagram, and reading pages behind links, such as articles, YouTube
 videos and arXiv papers.
 
 ## Before you open a pull request
@@ -16,6 +16,7 @@ videos and arXiv papers.
   ```
   (cd receiver && node --test)
   (cd website && node --test)
+  node --test tests/setup.test.mjs
   pip install -r requirements.txt
   python3 -m unittest discover tests
   ```

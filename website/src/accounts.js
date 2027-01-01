@@ -6,7 +6,7 @@
 const COOKIE = "__Host-session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const MIN_PASSWORD = 16;
-// Instagram's own rule. It also keeps a username from pointing at another folder.
+// Instagram's and Telegram's own rules. It also keeps a username from pointing at another folder.
 const USERNAME = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
 
 const encoder = new TextEncoder();

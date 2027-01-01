@@ -37,6 +37,7 @@ jobs:
           ref: ${{ github.ref_name }}
 
       - name: Record the message
+        id: record
         if: github.event_name == 'repository_dispatch'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
@@ -63,9 +64,11 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: whisper-small
-      - name: Read the video or picture
+      - name: Open the link and read the video or picture
         if: github.event_name == 'repository_dispatch' && steps.items.outputs.waiting != '0'
-        run: python3 scripts/read_media.py "$MEDIA_DIR"
+        run: |
+          python3 scripts/open_links.py "$MEDIA_DIR"
+          python3 scripts/read_media.py "$MEDIA_DIR"
 
       - name: Interpret
         if: steps.items.outputs.waiting != '0'
@@ -75,3 +78,8 @@ jobs:
       - name: Save to this private repo
         if: always() && steps.items.outputs.waiting != '0'
         run: scripts/save.sh "Interpret saved items" items
+      - name: Tell the sender
+        if: always() && steps.record.outcome == 'success'
+        run: python3 scripts/tell_sender.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

@@ -1,13 +1,12 @@
 # Resource Interpreter
 
-Send a reel to your own inbox and get a skill or a structured note that Claude can use. You share it
+Send a reel, an article or a paper to your own inbox and get a skill or a structured note that Claude can use. You share it
 to your own Telegram bot, or send it as an Instagram message. Other ways can be added as separate channels.
 
 ![Resource Manager, the website, filled with made-up items](docs/website.png)
 
-**Status:** early. The interpreter reads captions, speech and pictures. Opening links was
-tried with real public reels, but nobody has done a complete fresh setup yet. Other pages behind links, such as
-articles, YouTube videos and arXiv papers, come next.
+**Status:** early. The interpreter reads captions, speech, pictures, articles and papers. Opening links was
+tried with real public reels, but nobody has done a complete fresh setup yet. YouTube videos come next.
 
 ## Use it privately
 
@@ -39,7 +38,13 @@ because you need your own Meta developer app.
 
 ### What Telegram can open
 
-Instagram reels and posts, as links. The workflow opens them without an Instagram login, using
+Instagram reels and posts, articles, and [arXiv](https://arxiv.org) papers, all as links.
+
+**Articles and papers.** The workflow reads the text of a web page or PDF, up to 120,000 characters, but not its
+pictures. Pages that need a login or a subscription, or that turn programs away, don't open. The bot tells you when
+that happens. An arXiv link opens the paper itself, in its newest version, not only the abstract.
+
+**Instagram.** The workflow opens reels and posts without an Instagram login, using
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) with a browser's fingerprint, so:
 
 - Private, age-restricted and deleted posts don't open. The bot tells you when that happens.
@@ -55,7 +60,7 @@ Instagram reels and posts, as links. The workflow opens them without an Instagra
    on your list. The receiver then passes it to your private repo and stores nothing.
 2. `.github/workflows/incoming-message.yml` runs in your private repo and saves a record in
    `items/<sender>/<id>/item.json`. Notes and other files made from that item belong in the same folder.
-3. If the message holds a link to a reel, the workflow opens it. The video's speech is turned
+3. If the message holds a link, the workflow opens it and reads the text of an article or paper. A video's speech is turned
    into text and a few still frames are taken, without Claude. The video itself is never saved in the repo.
 4. Claude reads the item once, on your own Claude plan, and decides what it becomes.
 

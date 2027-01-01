@@ -61,16 +61,42 @@ test("knows the ways Instagram writes an address, and nothing that only looks li
   const addressOf = async (link) => {
     const dispatched = mockGitHub();
     await post(message(`${link}`));
-    return dispatched[0]?.attachments[0]?.url;
+    const [page] = dispatched[0]?.attachments ?? [];
+    return page?.kind === "article" ? "article" : page?.url;
   };
   for (const link of ["instagram.com/reels/AbC_12-x", "https://www.instagram.com/some.one/reel/AbC_12-x/", "http://m.instagram.com/reel/AbC_12-x?a=1"]) {
     assert.equal(await addressOf(link), "https://www.instagram.com/reel/AbC_12-x/", link);
   }
   assert.equal(await addressOf("https://www.instagram.com/p/AbC_12-x/"), "https://www.instagram.com/p/AbC_12-x/");
-  for (const link of ["https://instagram.com.evil.example/reel/AbC_12-x/", "https://evil.example/instagram.com/reel/AbC_12-x/",
-    "https://www.instagram.com/some.one/", "https://www.instagram.com/share/reel/AbC_12-x/"]) {
+  for (const link of ["https://instagram.com.evil.example/reel/AbC_12-x/", "https://evil.example/instagram.com/reel/AbC_12-x/"]) {
+    assert.equal(await addressOf(link), "article", link);
+  }
+  for (const link of ["https://www.instagram.com/some.one/", "https://www.instagram.com/share/reel/AbC_12-x/"]) {
     assert.equal(await addressOf(link), undefined, link);
   }
+});
+
+test("passes on articles and papers, always with the same address", async () => {
+  const pageAt = async (link) => {
+    const dispatched = mockGitHub();
+    await post(message(link));
+    return dispatched[0]?.attachments.map(({ kind, url }) => `${kind} ${url}`)[0];
+  };
+  for (const link of ["https://arxiv.org/abs/2401.01234", "https://www.arxiv.org/pdf/2401.01234v2.pdf", "https://arxiv.org/html/2401.01234v1#S2"]) {
+    assert.equal(await pageAt(link), "paper https://arxiv.org/abs/2401.01234", link);
+  }
+  assert.equal(await pageAt("https://arxiv.org/pdf/hep-th/9901001"), "paper https://arxiv.org/abs/hep-th/9901001");
+  assert.equal(await pageAt("http://blog.example.com/post?id=7&utm_source=x#top"), "article https://blog.example.com/post?id=7");
+  for (const link of ["https://m.youtube.com/watch?v=a", "http://127.0.0.1/a", "http://localhost/a", "https://[::1]/a", "https://a.example:8080/", "https://u:p@a.example/"]) {
+    assert.equal(await pageAt(link), undefined, link);
+  }
+});
+
+test("a file name that Telegram marks as a link stays in the text", async () => {
+  const dispatched = mockGitHub();
+  await post(message("Look at setup.py before the release", { entities: [{ type: "url", offset: 8, length: 8 }] }));
+  assert.equal(dispatched[0].text, "Look at setup.py before the release");
+  assert.deepEqual(dispatched[0].attachments, []);
 });
 
 test("links behind words count, and the same page counts once", async () => {
@@ -83,7 +109,7 @@ test("links behind words count, and the same page counts once", async () => {
 
 test("says what it can't open, but saves a written note", async () => {
   const dispatched = mockGitHub();
-  assert.match((await (await post(message("https://example.com/article"))).json()).text, /only open links to Instagram/);
+  assert.match((await (await post(message("https://youtu.be/abc"))).json()).text, /can't open this yet/);
   assert.match((await (await post(message("/start abc"))).json()).text, /^Ready/);
   assert.equal(dispatched.length, 0);
   await post(message("Use checklists before every release"));

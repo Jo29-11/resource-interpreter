@@ -22,6 +22,8 @@ MEDIA_HOSTS = {
 }
 # Sender names become folder names, so they can't contain slashes or start with a dot.
 SENDER = re.compile(r"[a-z0-9_+][a-z0-9_+@.-]*")
+# Links whose text is read. Their address can need its query, such as ?id=7, so it is kept.
+LINK_KINDS = ("article", "paper")
 MAX_BYTES = 300 * 1024 * 1024
 
 
@@ -41,6 +43,11 @@ class MediaRedirects(urllib.request.HTTPRedirectHandler):
         if not is_media_url(newurl, self.channel):
             raise ValueError("redirected away from the channel's media servers")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def lasting_url(attachment):
+    url = attachment.get("url") or ""
+    return url if attachment.get("kind") in LINK_KINDS else without_query(url)
 
 
 def without_query(url):
@@ -99,7 +106,7 @@ def build_record(message, media=None):
         if url := entry.get("url"):
             entry["media_check"] = check_media(
                 url, message["channel"], Path(media) / f"{item_id(message)}-{number}" if media else None)
-            entry["url"] = without_query(url)
+            entry["url"] = lasting_url(attachment)
         attachments.append(entry)
     return {
         "id": item_id(message),
@@ -113,7 +120,7 @@ def build_record(message, media=None):
 
 def pages(attachments, channel):
     """The attachments' page addresses, or None if one has no address that stays the same."""
-    found = [without_query(a.get("url") or "").rstrip("/") for a in attachments]
+    found = [lasting_url(a).rstrip("/") for a in attachments]
     return set(found) if found and all(url and not is_media_url(url, channel) for url in found) else None
 
 

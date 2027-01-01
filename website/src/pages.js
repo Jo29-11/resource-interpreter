@@ -4,7 +4,7 @@ import { captionOf, ideasIn, skillName, slugOf, TYPES, typeOf } from "./library.
 import { escape, renderNote } from "./markdown.js";
 
 export const TITLE = "Resource Manager";
-const KINDS = { reel: "Reel", post: "Post", video: "Video", image: "Image" };
+const KINDS = { reel: "Reel", post: "Post", video: "Video", image: "Image", article: "Article", paper: "Paper" };
 const SHOWN_TOPICS = 8;
 const STATUS = { "to set up": "attention", ready: "success" };
 

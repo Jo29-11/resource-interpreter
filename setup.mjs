@@ -1,11 +1,13 @@
 // Sets up a private copy of this repo with Telegram: node setup.mjs
 // It asks for three keys, puts each one where it is needed, and connects everything. It is safe to run again.
+// With --name <name>, your messages go into items/<name>, such as a folder you already have from Instagram.
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const WRANGLER = ["--yes", "wrangler@4"];
 const SECRETS_FILE = ".wrangler/setup-secrets.json"; // Inside receiver/ or website/, ignored by git, and deleted after use.
@@ -15,7 +17,9 @@ const PAIRING_MINUTES = 10;
 export class Stop extends Error {}
 
 // `ask`, `say`, `run`, `fetch` and `wait` are passed in, so that the tests don't touch any real account.
-export async function setup({ ask, say, run, fetch, wait }) {
+export async function setup({ ask, say, run, fetch, wait, name }) {
+  if (name && !/^[a-z0-9_]+(\.[a-z0-9_]+)*$/.test(name)) throw new Stop("The name may only have lower-case letters, digits, dots and underscores.");
+
   const json = async (url, options) => {
     const response = await fetch(url, options);
     return { status: response.status, body: await response.json().catch(() => ({})) };
@@ -136,9 +140,11 @@ export async function setup({ ask, say, run, fetch, wait }) {
   const repo = findRepo();
   say(`Setting up ${repo}.`);
 
+  const hasClaude = /^CLAUDE_CODE_OAUTH_TOKEN\b/m.test(run("gh", ["secret", "list", "--repo", repo], { quiet: true }).stdout ?? "");
   say("\n1 of 3: your Claude plan\nRun `npx @anthropic-ai/claude-code setup-token` in a second terminal and approve it in the browser.");
+  if (hasClaude) say("Your repo already has this token. Press Enter to keep it.");
   const claude = await askUntil("Paste the token it shows: ", (token) =>
-    /^sk-ant-oat\S+$/.test(token) ? null : "That isn't the token. It starts with sk-ant-oat and is one long line.");
+    /^sk-ant-oat\S+$/.test(token) || (hasClaude && !token) ? null : "That isn't the token. It starts with sk-ant-oat and is one long line.");
 
   say("\n2 of 3: your Telegram bot\nOpen https://t.me/BotFather, send /newbot and choose any name.");
   let bot;
@@ -148,14 +154,14 @@ export async function setup({ ask, say, run, fetch, wait }) {
     return bot ? null : "Telegram doesn't know that token. Copy it again.";
   });
   const you = await pair(botToken, bot);
-  const owner = /^\w+$/.test(you.username ?? "") ? you.username.toLowerCase() : `telegram_${you.id}`;
+  const owner = name || (/^\w+$/.test(you.username ?? "") ? you.username.toLowerCase() : `telegram_${you.id}`);
   say("Found you.");
 
   say("\n3 of 3: a GitHub token, so that messages can reach your repo");
   const gitHubToken = await askForGitHubToken(repo, "write", "Receiver");
 
   say("\nThat's all. Saving the keys and putting the receiver online...");
-  saveInGitHub(repo, "CLAUDE_CODE_OAUTH_TOKEN", claude);
+  if (claude) saveInGitHub(repo, "CLAUDE_CODE_OAUTH_TOKEN", claude);
   saveInGitHub(repo, "TELEGRAM_BOT_TOKEN", botToken);
   if (run("npx", [...WRANGLER, "whoami", "--json"], { quiet: true }).status !== 0) {
     say("Cloudflare asks you to log in. A free account is enough.");
@@ -210,6 +216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       say: console.log,
       run: runCommand,
       fetch: globalThis.fetch,
+      name: parseArgs({ options: { name: { type: "string" } } }).values.name,
       wait: (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000)),
     });
   } catch (error) {

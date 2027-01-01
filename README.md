@@ -30,7 +30,8 @@ The script asks for three keys, tells you where to get each one, and does the re
 receiver online and connects your bot. At the end it offers to set up the [website](#website-optional) too.
 
 Then share a reel to your bot. It answers when the note is ready, and the note is in `items/`. You can run the
-script again at any time, for example when a key has expired. Both the Claude token and the GitHub token last about
+script again at any time, for example when a key has expired. If you already have a folder in `items/`, such as from
+Instagram, run `node setup.mjs --name <folder>` to keep using it. Both the Claude token and the GitHub token last about
 a year.
 
 To send reels as Instagram messages instead, see [Instagram messages](#instagram-messages-optional). That takes longer,

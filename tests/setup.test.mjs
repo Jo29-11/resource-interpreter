@@ -33,7 +33,7 @@ function world({ answers, isPrivate = true, canWrite = true, webhookFailures = 0
     run(command, args, { input, cwd, env } = {}) {
       const ok = { status: 0, stdout: "" };
       if (args[0] === "repo") return { ...ok, stdout: JSON.stringify({ nameWithOwner: REPO, isPrivate }) };
-      if (args[0] === "secret") seen.secrets[args[2]] = input;
+      if (args[1] === "set") seen.secrets[args[2]] = input;
       if (args.includes("deploy")) {
         seen.deployed[cwd] = JSON.parse(readFileSync(join(cwd, args.at(-1)), "utf8"));
         writeFileSync(join(cwd, env.WRANGLER_OUTPUT_FILE_PATH),
@@ -85,6 +85,16 @@ test("sets up the website for the same person", async () => {
   assert.deepEqual(rest, { OWNER: "sample_user", GITHUB_REPO: REPO, GITHUB_TOKEN: "github_pat_b" });
   assert.match(login, /^sample_user \S{24}$/);
   assert.ok(w.seen.said.some((text) => text.includes(login.split(" ")[1])));
+});
+
+test("an existing copy keeps its folder and its Claude token", async () => {
+  const w = { ...world({ answers: ["", "1:good", "github_pat_a", "n"] }), name: "sample.name" };
+  const { run } = w;
+  w.run = (command, args, options) => (args[1] === "list" ? { status: 0, stdout: "CLAUDE_CODE_OAUTH_TOKEN\t2026-12-01\n" } : run(command, args, options));
+  await setup(w);
+  assert.deepEqual(w.seen.secrets, { TELEGRAM_BOT_TOKEN: "1:good" });
+  assert.equal(w.seen.deployed.receiver.TELEGRAM_ALLOWED_SENDERS, "111=sample.name");
+  await assert.rejects(setup({ ...w, name: "../x" }), /The name may only/);
 });
 
 test("refuses a public repo before it asks for any key", async () => {

@@ -5,8 +5,14 @@
   "workers_dev": true,
   // Values set in the Cloudflare dashboard are kept when a new version is deployed.
   "keep_vars": true,
-  // Slows down password guessing: 10 attempts a minute per login.
+  // Slows down password guessing: 10 attempts a minute.
   "ratelimits": [
     { "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
-  ]
+  ],
+  // The receiver, which passes a choice or a delete on to GitHub. This site's own GitHub token can only read.
+  // "service" is the receiver's name in Cloudflare, so deploy the receiver first.
+  "services": [{ "binding": "RECEIVER", "service": "resource-receiver", "props": { "from": "website" } }],
+  // Remembers changes that GitHub is still making. Cloudflare creates it on the first deploy, on the free plan.
+  "durable_objects": { "bindings": [{ "name": "PENDING", "class_name": "Pending" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Pending"] }]
 }

@@ -1,0 +1,24 @@
+name: Delete an item
+on:
+  repository_dispatch:
+    types: [delete_item]
+permissions:
+  contents: write
+concurrency:
+  # Shared with the other workflows, so an item is never deleted while it is being interpreted.
+  group: items
+  queue: max
+jobs:
+  delete:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+      - run: python3 scripts/delete_item.py "$SENDER" "$ITEM"
+        env:
+          SENDER: ${{ github.event.client_payload.sender }}
+          ITEM: ${{ github.event.client_payload.id }}
+      - run: scripts/save.sh "Delete an item" items resources

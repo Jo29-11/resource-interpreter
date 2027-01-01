@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import projects
+import resources
 import skill_file
 from ask_claude import BadAnswer, ClaudeUnavailable, ask_claude
 from library import sent_on, waiting, write_index
@@ -35,12 +37,15 @@ def fields(required, **properties):
 
 
 ANSWER = fields(
-    ["title", "summary", "kind", "why_this_kind", "topics", "key_points", "interpretation", "use_for", "gaps"],
-    title=TEXT, summary=TEXT, kind={"enum": ["skill", "note"]}, why_this_kind=TEXT, author=TEXT,
+    ["title", "summary", "kind", "why_this_kind", "type", "topics", "key_points", "interpretation", "use_for", "gaps"],
+    title=TEXT, summary=TEXT, kind={"enum": ["skill", "note"]}, why_this_kind=TEXT,
+    type={"enum": list(resources.TYPES)}, author=TEXT,
     topics=TEXTS, key_points={"type": "array", "items": fields(["point"], point=TEXT, where=TEXT)},
     interpretation=TEXT, use_for=TEXTS, gaps=TEXTS,
     skill=fields(["name", "description", "steps"], name=TEXT, description=TEXT, steps=TEXTS, watch_out=TEXTS,
                  done_when=TEXT))
+IDEA = fields(["project", "name", "estimate", "why"], project=TEXT, name=TEXT, estimate={"enum": list(projects.ESTIMATES)},
+              why=TEXT, first_step=TEXT)
 
 
 # What arrived
@@ -87,7 +92,16 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def note(answer, record):
+def answer_schema(known):
+    """The answer, with ideas for the user's projects if there are any."""
+    if not known:
+        return ANSWER
+    idea = {**IDEA, "properties": {**IDEA["properties"], "project": {"enum": list(known)}}}
+    return {**ANSWER, "properties": {**ANSWER["properties"], "ideas": {"type": "array", "items": idea}},
+            "required": [*ANSWER["required"], "ideas"]}
+
+
+def note(answer, record, known=None):
     def part(title, lines):
         lines = [line for line in lines if line]
         return [f"## {title}", "", *lines, ""] if lines else []
@@ -113,6 +127,7 @@ def note(answer, record):
         "",
         plain(answer["summary"], 2000),
         "",
+        *projects.section(answer.get("ideas") or [], known or {}),
         *part("Key points", points),
         *part("Interpretation", [plain(answer["interpretation"], 3000)]),
         *part("Use it for", listed(answer["use_for"])),
@@ -140,9 +155,13 @@ def interpret(path, skills=skill_file.SKILLS):
         return record
 
     instructions = (PROMPTS / "interpret.md").read_text(encoding="utf-8")
+    known = projects.load()
+    if known:
+        instructions = "\n\n".join([instructions, (PROMPTS / "projects.md").read_text(encoding="utf-8"),
+                                    *known.values(), *resources.for_prompt()])
     try:
-        answer = ask_claude(instructions, content, ANSWER)
-        record.update(kind=answer["kind"], title=plain(answer["title"], 120), summary=plain(answer["summary"], 600),
+        answer = ask_claude(instructions, content, answer_schema(known))
+        record.update(kind=answer["kind"], type=answer["type"], title=plain(answer["title"], 120), summary=plain(answer["summary"], 600),
                       topics=[topic for t in answer["topics"][:5] if (topic := plain(t, 40).lower())])
         if not record["title"]:
             raise BadAnswer("no title")
@@ -153,7 +172,7 @@ def interpret(path, skills=skill_file.SKILLS):
         except ValueError as error:
             print(f"Saved as a note, because {error}", file=sys.stderr)
             record["kind"] = "note"
-        text = note(answer, record)
+        text = note(answer, record, known)
     except (BadAnswer, KeyError, TypeError, AttributeError) as error:
         failed = json.loads(path.read_text(encoding="utf-8"))
         failed["interpret_attempts"] = failed.get("interpret_attempts", 0) + 1

@@ -33,6 +33,11 @@ user chooses which ones to switch on.
 - `title`: what the item is about, in under 80 characters. Not its headline or hook.
 - `summary`: two or three sentences with the actual content, not "this reel talks about".
 - `why_this_kind`: one sentence.
+- `type`: what the user would get out of it. Choose the main one.
+  - `skill`: a way of working that Claude can take on, such as a method, a prompt or an agent skill.
+  - `software`: an app, tool, library or service to install or use.
+  - `project`: something for the user to do or learn themselves, such as a thing to build, a course or a study plan.
+  - `other`: none of these, such as news.
 - `author`: the account or person, if the item shows it.
 - `topics`: one to five short lower-case topics.
 - `key_points`: every claim, number, step and name worth keeping, one per entry. `where` says where it

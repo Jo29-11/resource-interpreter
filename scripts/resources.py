@@ -1,6 +1,7 @@
 """The resources area: the tools, skills and methods the user chose, one folder each.
 
-    python3 scripts/resources.py add <name> [--item <item id>] [--project <name>] [--about <one line>] [--skill [--approved]]
+    python3 scripts/resources.py add <name> [--item <item id>] [--project <name>] [--about <one line>]
+                                        [--type <type>] [--skill [--approved]]
     python3 scripts/resources.py ready <name>
     python3 scripts/resources.py remove <name> [--reason <one line>]
 
@@ -22,6 +23,8 @@ from skill_file import ID, PREFIX, SKILLS, plain, switch_on
 
 FOLDER = Path("resources")
 TO_SET_UP, READY = "to set up", "ready"
+# What the website sorts by. "project" is something the user would do themselves.
+TYPES = ("skill", "software", "project", "other")
 
 
 def slug(name):
@@ -41,6 +44,13 @@ def read(path):
 
 def load(folder=FOLDER):
     return [read(path) for path in sorted(Path(folder).glob("*/about.md"))]
+
+
+def for_prompt(folder=FOLDER):
+    """What to tell Claude when it estimates new ideas. Empty if nothing was chosen yet."""
+    lines = [f"- {plain(r['name'], 80)}, for {plain(r.get('project') or 'no project', 80)}, {r['status']}"
+             for r in load(folder)]
+    return ["\n".join(["# Already chosen by the user", "", *lines])] if lines else []
 
 
 def write_index(folder=FOLDER):
@@ -86,7 +96,7 @@ def concerns(draft, record):
     return found
 
 
-def add(name, item=None, project="", about="", skill=False, approved=False, root="."):
+def add(name, item=None, project="", about="", type="", skill=False, approved=False, root="."):
     root = Path(root)
     name = plain(name, 80)
     target = root / FOLDER / slug(name) / "about.md"
@@ -102,6 +112,8 @@ def add(name, item=None, project="", about="", skill=False, approved=False, root
         fields["link"] = next((a["url"] for a in record.get("attachments") or []
                                if a.get("url") and not is_media_url(a["url"], record.get("channel"))), "")
         fields["about"] = fields["about"] or plain(record.get("summary"), 300)
+        type = type or record.get("type")
+    fields["type"] = type if type in TYPES else "other"
     if skill:
         draft = path.with_name("skill-draft.md")
         if not draft.exists():
@@ -173,6 +185,7 @@ def main(arguments=None):
     adding.add_argument("--item", help="id of the item it comes from")
     adding.add_argument("--project", default="")
     adding.add_argument("--about", default="", help="what it is, in one line")
+    adding.add_argument("--type", default="", choices=["", *TYPES], help="left out, it is the item's type")
     adding.add_argument("--skill", action="store_true", help="switch on the item's skill draft")
     adding.add_argument("--approved", action="store_true", help="the user read the concerns and wants the skill anyway")
     commands.choices["remove"].add_argument("--reason", default="")

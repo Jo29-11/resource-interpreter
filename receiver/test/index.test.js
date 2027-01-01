@@ -137,3 +137,40 @@ test("connects the inbox account, but only that one and only for the owner", asy
   }
   assert.deepEqual(await open("wrong", [inbox]), { status: 403, calls: [] });
 });
+
+test("passes on a delete only from the website's own connection", async () => {
+  const dispatched = mockNetwork();
+  const ask = (body, ctx) =>
+    worker.fetch(new Request("https://receiver/", { method: "POST", body: JSON.stringify(body) }), env, ctx);
+  const item = { sender: "sample.user", id: "0123456789abcdef" };
+  const website = { props: { from: "website" } };
+
+  assert.equal((await ask(item, { props: {} })).status, 404);
+  assert.equal((await ask(item)).status, 404);
+  assert.equal((await ask({ ...item, sender: "../x" }, website)).status, 400);
+  assert.equal((await ask({ ...item, id: "x" }, website)).status, 400);
+  assert.equal(dispatched.length, 0);
+
+  assert.equal((await ask(item, website)).status, 200);
+  assert.deepEqual(dispatched, [{ event_type: "delete_item", client_payload: item }]);
+  mockNetwork({ github: 500 });
+  assert.equal((await ask(item, website)).status, 502);
+});
+
+test("passes on a chosen resource only from the website, and never mixes it up with a delete", async () => {
+  const dispatched = mockNetwork();
+  const ask = (path, body, props = { from: "website" }) =>
+    worker.fetch(new Request(`https://receiver${path}`, { method: "POST", body: JSON.stringify(body) }), env, { props });
+  const choice = { item: "0123456789abcdef", name: "Sample tool", project: "Sample App", type: "software", skill: false, approved: false };
+
+  assert.equal((await ask("/choose", choice, {})).status, 404);
+  for (const wrong of [{ item: "x" }, { name: "--" }, { name: "a".repeat(81) }, { project: null }, { type: "x" }]) {
+    assert.equal((await ask("/choose", { ...choice, ...wrong })).status, 400);
+  }
+  assert.equal((await ask("/", { ...choice, sender: "sample.user" })).status, 400);
+  assert.equal((await ask("/choose", { sender: "sample.user", id: choice.item })).status, 400);
+  assert.equal(dispatched.length, 0);
+
+  assert.equal((await ask("/choose", { ...choice, extra: 1 })).status, 200);
+  assert.deepEqual(dispatched, [{ event_type: "choose_resource", client_payload: choice }]);
+});

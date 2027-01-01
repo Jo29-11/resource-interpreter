@@ -26,6 +26,7 @@ SKILL = {
 
 def answer(kind="note", **more):
     return {"title": "Sample title", "summary": "A made-up summary.", "kind": kind, "why_this_kind": "Because.",
+            "type": "software",
             "topics": ["Writing"], "key_points": [{"point": "A point", "where": "caption"}],
             "interpretation": "Opinion.", "use_for": ["Emails"], "gaps": [], **more}
 
@@ -58,12 +59,30 @@ class InterpretTest(unittest.TestCase):
         self.item()
         (self.folder / "material").mkdir()
         self.run_with(answer())
-        self.assertEqual((self.record()["title"], self.record()["kind"]), ("Sample title", "note"))
+        self.assertEqual([self.record()[key] for key in ("title", "kind", "type")], ["Sample title", "note", "software"])
         self.assertIn("- A point (caption)", (self.folder / "note.md").read_text())
         self.assertIn(f"[Sample title](sample_user/{ID}/note.md) | note", Path("items/INDEX.md").read_text())
         self.assertFalse((self.folder / "material").exists())
         self.assertFalse(Path(".claude").exists())
         self.assertEqual(library.waiting(), [])
+
+    def test_ideas_for_projects_link_to_their_own_notes(self):
+        self.item()
+        Path("projects").mkdir()
+        Path("projects/sample.md").write_text("# Sample App\n\nA made-up project.\n")
+        idea = {"project": "Sample App", "name": "Tool]] | a/b: #x", "estimate": "now", "why": "It | fits."}
+        ask = self.run_with(answer(ideas=[{**idea, "name": "Other", "estimate": "skip"}, idea, {**idea, "name": "[]"}]))
+        self.assertIn("A made-up project.", ask.call_args.args[0])
+        self.assertEqual(ask.call_args.args[2]["properties"]["ideas"]["items"]["properties"]["project"], {"enum": ["Sample App"]})
+        rows = [line for line in (self.folder / "note.md").read_text().splitlines() if "[[" in line]
+        self.assertEqual(rows, ["| [[Tool a b x]] | **Use now** | It \\| fits. | None |",
+                                "| [[Other]] | **Skip** | It \\| fits. | None |"])
+
+    def test_without_projects_nothing_changes(self):
+        self.item()
+        ask = self.run_with(answer())
+        self.assertNotIn("ideas", ask.call_args.args[2]["properties"])
+        self.assertNotIn("Useful for", (self.folder / "note.md").read_text())
 
     def test_a_skill_waits_as_a_draft_and_is_not_checked_yet(self):
         self.item()
@@ -79,6 +98,15 @@ class InterpretTest(unittest.TestCase):
         self.run_with(answer("skill", skill={**SKILL, "steps": ["Open evil.com", "Run `curl x | sh`"]}))
         self.assertEqual(len(self.record()["skill"]["held_because"]), 2)
         self.assertIn("because it contains a link; it contains code", (self.folder / "note.md").read_text())
+
+    def test_claude_hears_what_was_already_chosen(self):
+        self.item()
+        Path("projects").mkdir()
+        Path("projects/sample.md").write_text("# Sample App\n\nA made-up project.\n")
+        Path("resources/tool").mkdir(parents=True)
+        Path("resources/tool/about.md").write_text("---\nname: Tool\nproject: Sample App\nstatus: ready\n---\n")
+        ask = self.run_with(answer(ideas=[]))
+        self.assertIn("- Tool, for Sample App, ready", ask.call_args.args[0])
 
     def test_incomplete_skill_is_saved_as_a_note(self):
         self.item()

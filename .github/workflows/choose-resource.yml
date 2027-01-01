@@ -1,5 +1,8 @@
 name: Choose a resource
 on:
+  # The website's "Use this" button.
+  repository_dispatch:
+    types: [choose_resource]
   workflow_dispatch:
     inputs:
       name:
@@ -9,6 +12,8 @@ on:
         description: The id of the item it comes from, which is the name of its folder
       project:
         description: The project it is for
+      type:
+        description: skill, software, project or other. Left empty, it is the item's type
       skill:
         description: Switch on the skill made from this item
         type: boolean
@@ -25,19 +30,21 @@ jobs:
     if: github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      NAME: ${{ inputs.name || github.event.client_payload.name }}
+      ITEM: ${{ inputs.item || github.event.client_payload.item }}
+      PROJECT: ${{ inputs.project || github.event.client_payload.project }}
+      TYPE: ${{ inputs.type || github.event.client_payload.type }}
+      SKILL: ${{ (inputs.skill || github.event.client_payload.skill) && '--skill' || '' }}
+      APPROVED: ${{ (inputs.approved || github.event.client_payload.approved) && '--approved' || '' }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.ref_name }}
       - name: Install Claude Code for the safety check
-        if: inputs.skill && !inputs.approved
+        if: env.SKILL && !env.APPROVED
         run: npm install -g --silent @anthropic-ai/claude-code@2.1.358
-      - run: python3 scripts/resources.py add "$NAME" --item="$ITEM" --project="$PROJECT" $SKILL $APPROVED
+      - run: python3 scripts/resources.py add --item="$ITEM" --project="$PROJECT" --type="$TYPE" $SKILL $APPROVED -- "$NAME"
         env:
-          NAME: ${{ inputs.name }}
-          ITEM: ${{ inputs.item }}
-          PROJECT: ${{ inputs.project }}
-          SKILL: ${{ inputs.skill && '--skill' || '' }}
-          APPROVED: ${{ inputs.approved && '--approved' || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - run: scripts/save.sh "Choose a resource" resources items .claude/skills

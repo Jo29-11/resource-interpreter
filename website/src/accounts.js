@@ -1,6 +1,7 @@
 // Logins come from the secrets LOGIN_1, LOGIN_2 and so on, each holding "username password".
 // A session is a signed cookie, so nothing has to be stored. It is signed with that login's
 // password, so changing the password also ends its open sessions.
+// Only the login named in OWNER works. The others can stay saved for later.
 
 const COOKIE = "__Host-session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -28,14 +29,17 @@ function passwords(env) {
   return found;
 }
 
-export async function checkLogin(username, password, env) {
-  const expected = passwords(env).get(username);
+export const owner = (env) => String(env.OWNER ?? "").trim().replace(/^@/, "").toLowerCase();
+
+export async function checkLogin(password, env) {
+  const expected = passwords(env).get(owner(env));
   // Comparing signatures takes the same time however much of the password is right.
   const signature = await sign(password || "-", "login");
   return (await verify(expected ?? "-", "login", signature)) && expected !== undefined;
 }
 
-export async function startSession(username, env) {
+export async function startSession(env) {
+  const username = owner(env);
   const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
   const signature = await sign(passwords(env).get(username), `session ${username} ${expires}`);
   const hex = [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -52,7 +56,7 @@ export async function readSession(request, env) {
   );
   if (!match) return null;
   const [, username, expires, hex] = match;
-  const password = passwords(env).get(username);
+  const password = username === owner(env) && passwords(env).get(username);
   if (!password || Number(expires) < Date.now() / 1000) return null;
   const signature = Uint8Array.from(hex.match(/../g), (pair) => parseInt(pair, 16));
   return (await verify(password, `session ${username} ${expires}`, signature)) ? username : null;

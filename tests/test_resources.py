@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 import sys
 import tempfile
 import unittest
@@ -9,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 import ask_claude
+import delete_item
 import resources
 import skill_file
 
@@ -28,7 +28,8 @@ class ResourcesTest(unittest.TestCase):
         (ITEM / "note.md").write_text("# Sample\n")
         (ITEM / "skill-draft.md").write_text(skill_file.render(DRAFT, "saved-openers", ITEM.as_posix()))
         resources.save_record(ITEM / "item.json", {
-            "id": ID, "channel": "instagram", "title": "Sample", "summary": "Seven tools.", "kind": "skill", "sent_at": 1,
+            "id": ID, "channel": "instagram", "title": "Sample", "summary": "Seven tools.", "kind": "skill", "type": "skill",
+            "sent_at": 1,
             "attachments": [{"url": "https://www.instagram.com/reel/abc/"}],
             "skill": {"name": "saved-openers", "active": False, "held_because": []}})
 
@@ -40,12 +41,13 @@ class ResourcesTest(unittest.TestCase):
             return resources.add("Openers", ID, skill=True, **more)
 
     def test_from_chosen_to_dropped(self):
-        resources.add("Play | wright", ID, "Sample App", "Tests\npages")
+        resources.add("Play | wright", ID, "Sample App", "Tests\npages", "software")
         about = Path("resources/play-wright/about.md")
         self.assertIn("about: Tests pages\n", about.read_text())
         self.assertIn("link: https://www.instagram.com/reel/abc/\n", about.read_text())
         self.assertIn(f"| Sample App | to set up | Tests pages | [item](../{ITEM}/note.md) |", Path("resources/INDEX.md").read_text())
         self.assertIn("wright (to set up) |", Path("items/INDEX.md").read_text())
+        self.assertIn("type: software\n", about.read_text())
         with self.assertRaises(ValueError):
             resources.add("play wright")
 
@@ -64,7 +66,7 @@ class ResourcesTest(unittest.TestCase):
         self.assertEqual(resources.load(), [])
 
     def test_a_skill_is_checked_switched_on_and_can_go_back(self):
-        self.checked()
+        self.assertEqual(self.checked()["type"], "skill")
         self.assertTrue(SKILL.exists())
         self.assertFalse((ITEM / "skill-draft.md").exists())
         self.assertTrue(self.record()["skill"]["active"])
@@ -94,8 +96,7 @@ class ResourcesTest(unittest.TestCase):
 
     def test_stays_when_its_item_is_deleted(self):
         self.checked()
-        shutil.rmtree(ITEM)
-        resources.write_indexes(".")
+        delete_item.delete("sample_user", ID)
         self.assertTrue(SKILL.exists())
         self.assertNotIn("[item]", Path("resources/INDEX.md").read_text())
         self.assertIn("Openers", Path("resources/INDEX.md").read_text())

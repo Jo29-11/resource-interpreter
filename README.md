@@ -3,6 +3,8 @@
 Send a reel to your own inbox and get a skill or a structured note that Claude can use. Instagram is
 the first way to send things in; others can be added as separate channels.
 
+![Resource Manager, the website, filled with made-up items](docs/website.png)
+
 **Status:** early. The interpreter reads captions, speech and pictures. It hasn't handled a real reel
 yet. Pages behind links, such as articles, YouTube videos and arXiv papers, come next.
 
@@ -10,6 +12,18 @@ yet. Pages behind links, such as articles, YouTube videos and arXiv papers, come
 
 Press **Use this template** and choose **Private**. Do not fork: a fork of a public repo is always
 public, and so are any notes saved in it. Processing is skipped if the repo is public.
+
+## Set it up
+
+You need a GitHub account, a Claude subscription, a Cloudflare account, and a Meta developer app with an
+Instagram account that serves as your inbox.
+
+1. Make your private copy, as above.
+2. [Connect your Claude plan](#connect-your-claude-plan).
+3. Deploy the receiver: in Cloudflare, import your private copy as a Worker, name it `resource-receiver` and set
+   the root directory to `receiver`. Then add the [receiver settings](#receiver-settings).
+4. Send a reel from an account on your list to your inbox account. After a few minutes it appears in `items/`.
+5. Optional: add the [website](#website-optional).
 
 ## How it works
 
@@ -60,6 +74,20 @@ it and what you tried and dropped. You can also add a resource on GitHub, under 
 
 Claude Code finds the skills you switched on by itself, and `CLAUDE.md` tells it how to look up the rest.
 Chats on claude.ai don't load skills from a repo.
+
+## Estimates for your projects
+
+Optional. Describe each project in a file in `projects/`: its name as the heading and a short text on where it
+stands and what matters. For example, `projects/recipe-box.md`:
+
+```
+# Recipe box
+
+A small web app that one person builds in their free time. It has no automatic tests yet, and no budget.
+```
+
+Every new note then says which tools and ideas in the item are useful for each project, and the website offers
+them under **Use this**. Leave confidential details out, because Claude reads these files for every item.
 
 ## Why skills wait for you
 
@@ -117,20 +145,30 @@ published before it delivers messages. For its privacy policy, use `https://<you
 
 ## Website (optional)
 
-`website/` is a second Cloudflare Worker: a private site where each login sees only what one
-username sent. It reads your private repo and stores nothing.
+`website/` is a second Cloudflare Worker: **Resource Manager**, a private site for one person.
+
+- **Resources** lists what you chose. **Preliminary** lists everything you sent in.
+- Both can be filtered by type (skills, apps and software, projects) and then by topic, and searched.
+- **Open** shows an item's note and skill draft. **Use this** adds something from it to `resources/`.
+- **Delete this item** removes an item from the repo, together with its note and skill draft. Anything you chose
+  from it stays in `resources/`. Older commits still contain the item.
+
+The site only reads your private repo. For a change, it asks the receiver, which starts
+`.github/workflows/choose-resource.yml` or `delete-item.yml`. The two Workers talk to each other inside
+Cloudflare, so the receiver must be deployed first and be in the same Cloudflare account.
 
 Import your private copy into Cloudflare again, name the project `resource-website` and set the root
-directory to `website`. Then add these as secrets:
+directory to `website`. If you named the receiver differently, change `service` in `website/wrangler.jsonc`.
+Then add these in the project's settings, as secrets:
 
 | Name | What it is |
 | --- | --- |
-| `LOGIN_1`, `LOGIN_2`, `LOGIN_3` | One login each: the username, a space, then a password of at least 16 characters |
+| `OWNER` | Your Instagram username, as in `INSTAGRAM_ALLOWED_USERNAMES`. The site shows what this account sent |
+| `LOGIN_1` | The same username, a space, then a password of at least 16 characters. You only type the password |
 | `GITHUB_REPO` | Your private copy, as `owner/name` |
 | `GITHUB_TOKEN` | A second fine-grained GitHub token for that one repo, with Contents: read-only |
 
-Add or remove `LOGIN_` numbers to change how many logins there are. Changing a password logs that
-login out everywhere. A username must also be in `INSTAGRAM_ALLOWED_USERNAMES` before its messages are saved.
+Changing the password signs you out everywhere.
 
 ## Tests
 
@@ -139,3 +177,7 @@ login out everywhere. A username must also be in `INSTAGRAM_ALLOWED_USERNAMES` b
 (cd website && node --test)
 python3 -m unittest discover tests
 ```
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).

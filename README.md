@@ -24,8 +24,10 @@ public, and so are any notes saved in it. Processing is skipped if the repo is p
 
 | The item | What is saved |
 | --- | --- |
-| Teaches a method Claude can follow itself | A skill in `.claude/skills/saved-<name>/`, plus `note.md` |
+| Teaches a method Claude can follow itself | `skill-draft.md`, which stays off until you choose it, plus `note.md` |
 | Is anything else | `note.md` with the key points, an interpretation, uses and gaps |
+
+If you send the same reel again, it isn't saved twice, unless you add your own text.
 
 `items/INDEX.md` lists every note. `prompts/interpret.md` holds the rules for this decision, so change
 that file if too much or too little becomes a skill.
@@ -41,20 +43,34 @@ Interpreting counts towards your plan's normal limits. Without the token, or whe
 items wait and are tried again every six hours. A waiting item keeps its speech text and still frames
 in `items/<sender>/<id>/material/` until then, so those stay in the repo's history.
 
-## Use what was saved
+## Choose what you use
 
-Open your private repo in Claude Code. Claude finds the skills by itself and `CLAUDE.md` tells it how to
-look up notes. Chats on claude.ai don't load skills from a repo.
+Everything in `items/` is preliminary. What you decide to use goes into `resources/`, one folder each, with
+`resources/INDEX.md` as the overview. Open your private repo in Claude Code and say, for example, "use
+Playwright for my app". Claude then runs:
 
-## Why some skills wait for you
+```
+python3 scripts/resources.py add "Playwright" --item <item id> --project "My app"
+python3 scripts/resources.py ready "Playwright"
+python3 scripts/resources.py remove "Playwright" --reason "Too slow"
+```
+
+The item itself doesn't move, because one item can hold several things. It shows which resources came from
+it and what you tried and dropped. You can also add a resource on GitHub, under Actions → **Choose a resource**.
+
+Claude Code finds the skills you switched on by itself, and `CLAUDE.md` tells it how to look up the rest.
+Chats on claude.ai don't load skills from a repo.
+
+## Why skills wait for you
 
 A post could try to smuggle instructions to your Claude into a skill. So Claude reads items without any
 tools, the scripts write the files, and every skill says that it is advice and gives no permissions.
-A skill is saved as `skill-draft.md` and stays off if it contains links, commands or other warning
-signs, or if a second Claude run finds something wrong with it. The reason is in the note. To turn it on,
-read the draft, then open Actions → **Approve a skill** and enter the item's id.
+Every skill is saved as `skill-draft.md` and stays off until you choose it with `--skill`. It is then
+checked for links, commands and other warning signs, and by a second Claude run. If something is found, or
+the check can't run, the skill stays off and you see why. Read the draft, and add `--approved` if you still
+want it.
 
-These checks lower the risk but can't rule it out, so look over new skills now and then.
+These checks lower the risk but can't rule it out, so read a skill before you choose it.
 
 ## Add a channel
 

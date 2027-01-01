@@ -1,16 +1,13 @@
 """Write skills from strangers' posts so that they can advise Claude but not take it over.
 
-    python3 scripts/skill_file.py approve <item id>
-
 Claude follows skills, so nothing from a post reaches one unchecked:
 - Only plain text goes in. Everything that Claude Code would run or replace is made harmless.
 - The header, the warning at the top and the name's prefix are written here, never by the post.
-- A skill with links, code or other warning signs is saved as skill-draft.md until a person approves it.
+- Every skill is saved as skill-draft.md and stays off until the user chooses it, see resources.py.
 """
 
 import json
 import re
-import sys
 import unicodedata
 from pathlib import Path
 
@@ -96,30 +93,12 @@ def warning_signs(skill):
     return [reason for reason, pattern in WARNING_SIGNS.items() if re.search(pattern, text)]
 
 
-def activate(text, name, skills=SKILLS):
+def switch_on(draft, name, item_id, skills=SKILLS):
+    """Move a draft to where Claude finds it. Returns its name, which changes if another skill has it."""
+    name = skill_name(name.removeprefix(PREFIX), item_id, {path.name for path in Path(skills).glob("*")})
     target = Path(skills) / name / "SKILL.md"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
-
-
-def approve(item_id, items="items", skills=SKILLS):
-    if not ID.fullmatch(item_id):
-        raise ValueError("an item id has 16 characters, 0-9 and a-f")
-    path = next(Path(items).glob(f"*/{item_id}/item.json"), None)
-    draft = path and path.with_name("skill-draft.md")
-    if not draft or not draft.exists():
-        raise ValueError("this item has no skill waiting for approval")
-    record = json.loads(path.read_text(encoding="utf-8"))
-    activate(draft.read_text(encoding="utf-8"), record["skill"]["name"], skills)
+    target.parent.mkdir(parents=True)
+    text = draft.read_text(encoding="utf-8")
+    target.write_text(re.sub(r"^name: .*$", f"name: {name}", text, count=1, flags=re.M), encoding="utf-8")
     draft.unlink()
-    record["skill"] = {"name": record["skill"]["name"], "active": True, "approved_by_hand": True}
-    path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return record["skill"]["name"]
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "approve":
-        sys.exit(__doc__)
-    print(f"{approve(sys.argv[2])} is active")
-    from library import write_index  # Imported here because library.py uses this file.
-    write_index()
+    return name

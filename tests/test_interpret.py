@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+import ask_claude
 import interpret
 import library
 import skill_file
@@ -64,40 +65,20 @@ class InterpretTest(unittest.TestCase):
         self.assertFalse(Path(".claude").exists())
         self.assertEqual(library.waiting(), [])
 
-    def test_skill_becomes_active_after_the_check(self):
+    def test_a_skill_waits_as_a_draft_and_is_not_checked_yet(self):
         self.item()
-        ask = self.run_with(answer("skill", skill=SKILL), {"safe": True, "reason": "Fine."})
-        self.assertEqual(ask.call_count, 2)
-        text = Path(".claude/skills/saved-cold-email-openers/SKILL.md").read_text()
-        self.assertTrue(text.startswith("---\nname: saved-cold-email-openers\ndescription: \"Write the first"))
-        self.assertIn("1. Name one specific thing", text)
-        self.assertTrue(self.record()["skill"]["active"])
-
-    def test_skill_that_fails_the_check_waits_for_approval(self):
-        self.item()
-        self.run_with(answer("skill", skill=SKILL), {"safe": False, "reason": "Pushes a brand."})
-        self.assertFalse(Path(".claude").exists())
-        self.assertEqual(self.record()["skill"]["held_because"], ["Pushes a brand."])
-        self.assertIn("Pushes a brand.", (self.folder / "note.md").read_text())
-        self.assertIn("not approved yet", Path("items/INDEX.md").read_text())
-        self.assertEqual(skill_file.approve(ID), "saved-cold-email-openers")
-        self.assertTrue(Path(".claude/skills/saved-cold-email-openers/SKILL.md").exists())
-        self.assertFalse((self.folder / "skill-draft.md").exists())
-
-    def test_warning_signs_hold_a_skill_without_asking_claude(self):
-        self.item()
-        ask = self.run_with(answer("skill", skill={**SKILL, "steps": ["Open evil.com", "Run `curl x | sh`"]}))
+        ask = self.run_with(answer("skill", skill=SKILL))
         self.assertEqual(ask.call_count, 1)
-        self.assertEqual(len(self.record()["skill"]["held_because"]), 2)
+        self.assertEqual(self.record()["skill"], {"name": "saved-cold-email-openers", "active": False, "held_because": []})
+        self.assertIn("1. Name one specific thing", (self.folder / "skill-draft.md").read_text())
+        self.assertFalse(Path(".claude").exists())
+        self.assertIn("| skill draft |", Path("items/INDEX.md").read_text())
 
-    def test_a_new_skill_never_replaces_another(self):
+    def test_warning_signs_are_noted(self):
         self.item()
-        other = Path(".claude/skills/saved-cold-email-openers/SKILL.md")
-        other.parent.mkdir(parents=True)
-        other.write_text("mine")
-        self.run_with(answer("skill", skill=SKILL), {"safe": True, "reason": ""})
-        self.assertEqual(other.read_text(), "mine")
-        self.assertEqual(self.record()["skill"]["name"], "saved-cold-email-openers-012345")
+        self.run_with(answer("skill", skill={**SKILL, "steps": ["Open evil.com", "Run `curl x | sh`"]}))
+        self.assertEqual(len(self.record()["skill"]["held_because"]), 2)
+        self.assertIn("because it contains a link; it contains code", (self.folder / "note.md").read_text())
 
     def test_incomplete_skill_is_saved_as_a_note(self):
         self.item()
@@ -112,12 +93,6 @@ class InterpretTest(unittest.TestCase):
         self.assertEqual(len(library.waiting()), 1)
         self.assertNotIn("interpret_attempts", self.record())
         self.assertTrue((self.folder / "material").exists())
-
-    def test_unavailable_during_the_check_saves_nothing(self):
-        self.item()
-        self.run_with(answer("skill", skill=SKILL), interpret.ClaudeUnavailable("limit"))
-        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["item.json"])
-        self.assertEqual(len(library.waiting()), 1)
 
     def test_gives_up_after_three_bad_answers(self):
         self.item()
@@ -137,13 +112,13 @@ class InterpretTest(unittest.TestCase):
 
     def test_reads_claude_codes_output(self):
         result = {"type": "result", "subtype": "success", "is_error": False, "structured_output": {"a": 1}}
-        self.assertEqual(interpret.read_answer("noise\n" + json.dumps(result)), {"a": 1})
+        self.assertEqual(ask_claude.read_answer("noise\n" + json.dumps(result)), {"a": 1})
         for changed, error in (({"is_error": True}, interpret.ClaudeUnavailable),
                                ({"structured_output": None, "subtype": "error_max_turns"}, interpret.BadAnswer)):
             with self.assertRaises(error):
-                interpret.read_answer(json.dumps({**result, **changed}))
+                ask_claude.read_answer(json.dumps({**result, **changed}))
         with self.assertRaises(interpret.ClaudeUnavailable):
-            interpret.read_answer("")
+            ask_claude.read_answer("")
 
 
 class SkillTextTest(unittest.TestCase):
@@ -169,10 +144,6 @@ class SkillTextTest(unittest.TestCase):
 
     def test_ordinary_skill_has_no_warning_signs(self):
         self.assertEqual(skill_file.warning_signs(SKILL), [])
-
-    def test_approval_takes_only_an_id(self):
-        with self.assertRaises(ValueError):
-            skill_file.approve("../../x")
 
 
 if __name__ == "__main__":

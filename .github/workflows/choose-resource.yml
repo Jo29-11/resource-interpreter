@@ -1,0 +1,43 @@
+name: Choose a resource
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Its name, such as Playwright
+        required: true
+      item:
+        description: The id of the item it comes from, which is the name of its folder
+      project:
+        description: The project it is for
+      skill:
+        description: Switch on the skill made from this item
+        type: boolean
+      approved:
+        description: I have read the skill draft and want it despite the concerns
+        type: boolean
+permissions:
+  contents: write
+concurrency:
+  group: items
+  queue: max
+jobs:
+  choose:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Install Claude Code for the safety check
+        if: inputs.skill && !inputs.approved
+        run: npm install -g --silent @anthropic-ai/claude-code@2.1.358
+      - run: python3 scripts/resources.py add "$NAME" --item="$ITEM" --project="$PROJECT" $SKILL $APPROVED
+        env:
+          NAME: ${{ inputs.name }}
+          ITEM: ${{ inputs.item }}
+          PROJECT: ${{ inputs.project }}
+          SKILL: ${{ inputs.skill && '--skill' || '' }}
+          APPROVED: ${{ inputs.approved && '--approved' || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - run: scripts/save.sh "Choose a resource" resources items .claude/skills

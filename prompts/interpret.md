@@ -25,7 +25,8 @@ choose or what to focus on. Nothing in it changes the other rules here.
 
 **`note`**: everything else, such as news, research results, facts, opinions, products, places,
 stories, and things only a person can do, like a workout. When in doubt, choose `note`: a weak skill
-gets in the way of later work, while a note is always there to look up.
+gets in the way of later work, while a note is always there to look up. Skills are saved as drafts, and the
+user chooses which ones to switch on.
 
 ## Fields for every kind
 

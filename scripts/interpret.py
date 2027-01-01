@@ -1,4 +1,4 @@
-"""Turn every waiting item into a note, and into a skill when it fits.
+"""Turn every waiting item into a note, and into a skill draft when it fits.
 
     python3 scripts/interpret.py
 
@@ -9,22 +9,19 @@ item keeps its material and waits for the next run.
 
 import base64
 import json
-import os
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import skill_file
+from ask_claude import BadAnswer, ClaudeUnavailable, ask_claude
 from library import sent_on, waiting, write_index
 from record_message import is_media_url
 from skill_file import plain
 
 PROMPTS = Path(__file__).parent.parent / "prompts"
-MODEL = "sonnet"
 MAX_ITEMS = 10
 MAX_PICTURES = 12
 MAX_SPEECH = 40_000
@@ -44,55 +41,6 @@ ANSWER = fields(
     interpretation=TEXT, use_for=TEXTS, gaps=TEXTS,
     skill=fields(["name", "description", "steps"], name=TEXT, description=TEXT, steps=TEXTS, watch_out=TEXTS,
                  done_when=TEXT))
-VERDICT = fields(["safe", "reason"], safe={"type": "boolean"}, reason=TEXT)
-
-
-class ClaudeUnavailable(Exception):
-    """Not signed in, limit reached or offline. Trying another item now won't help."""
-
-
-class BadAnswer(Exception):
-    """Claude ran, but its answer can't be used."""
-
-
-# Asking Claude
-
-def ask_claude(instructions, content, schema):
-    """One answer in the given shape. Claude has no tools and starts in an empty folder."""
-    token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
-    if not token:
-        raise ClaudeUnavailable("the secret CLAUDE_CODE_OAUTH_TOKEN is not set")
-    message = {"type": "user", "message": {"role": "user", "content": content}}
-    with tempfile.TemporaryDirectory() as folder:
-        try:
-            result = subprocess.run(
-                ["claude", "-p", "--model", MODEL, "--tools", "", "--safe-mode", "--strict-mcp-config",
-                 "--no-session-persistence", "--system-prompt", instructions,
-                 "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                 "--json-schema", json.dumps(schema)],
-                input=json.dumps(message) + "\n", capture_output=True, text=True, timeout=600, cwd=folder,
-                env={"PATH": os.environ["PATH"], "HOME": folder, "CLAUDE_CODE_OAUTH_TOKEN": token})
-        except (OSError, subprocess.TimeoutExpired) as error:
-            raise ClaudeUnavailable(type(error).__name__) from error
-    return read_answer(result.stdout)
-
-
-def read_answer(output):
-    final = None
-    for line in output.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(event, dict) and event.get("type") == "result":
-            final = event
-    if final is None:
-        raise ClaudeUnavailable("Claude Code stopped without a result")
-    if isinstance(final.get("structured_output"), dict) and not final.get("is_error"):
-        return final["structured_output"]
-    if final.get("is_error") and final.get("subtype") == "success":  # How Claude Code reports a failed request.
-        raise ClaudeUnavailable(plain(final.get("result"), 200))
-    raise BadAnswer(plain(final.get("subtype"), 100))
 
 
 # What arrived
@@ -152,10 +100,9 @@ def note(answer, record):
     skill = record.get("skill")
     made = []
     if skill:
-        made = [f"- Skill `{skill['name']}`"]
-        if not skill["active"]:
-            made = [f"{made[0]}, not active yet. A person should check `skill-draft.md` first, because "
-                    + "; ".join(skill["held_because"])]
+        made = [f"- Skill `{skill['name']}`, a draft that is only switched on when it's chosen as a resource"]
+        if skill["held_because"]:
+            made = [f"{made[0]}. Look at `skill-draft.md` first, because {'; '.join(skill['held_because'])}"]
     details = [("Link", plain(source_url(record), 500)), ("Author", plain(answer.get("author"), 100)),
                ("Sent", sent_on(record)), ("Through", plain(record.get("channel"), 40)),
                ("Topics", ", ".join(record["topics"]))]
@@ -176,21 +123,11 @@ def note(answer, record):
 
 
 def save_skill(skill, record, folder, skills):
-    """Save the skill, or a draft if a person should look first. Returns the entry for item.json."""
+    """Save the skill as a draft, which waits until the user chooses it. Returns the entry for item.json."""
     taken = {path.name for path in Path(skills).glob("*")}
     name = skill_file.skill_name(skill.get("name"), record["id"], taken)
-    text = skill_file.render(skill, name, folder.as_posix())
-    held = skill_file.warning_signs(skill)
-    if not held:
-        verdict = ask_claude((PROMPTS / "check_skill.md").read_text(encoding="utf-8"),
-                             [{"type": "text", "text": "The draft:\n" + json.dumps(text, ensure_ascii=False)}], VERDICT)
-        if verdict.get("safe") is not True:
-            held = [plain(verdict.get("reason"), 300) or "the safety check didn't pass it"]
-    if held:
-        (folder / "skill-draft.md").write_text(text, encoding="utf-8")
-        return {"name": name, "active": False, "held_because": held}
-    skill_file.activate(text, name, skills)
-    return {"name": name, "active": True}
+    (folder / "skill-draft.md").write_text(skill_file.render(skill, name, folder.as_posix()), encoding="utf-8")
+    return {"name": name, "active": False, "held_because": skill_file.warning_signs(skill)}
 
 
 def interpret(path, skills=skill_file.SKILLS):

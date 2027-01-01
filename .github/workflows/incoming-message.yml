@@ -74,4 +74,4 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Save to this private repo
         if: always() && steps.items.outputs.waiting != '0'
-        run: scripts/save.sh "Interpret saved items" items .claude/skills
+        run: scripts/save.sh "Interpret saved items" items

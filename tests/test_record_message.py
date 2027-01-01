@@ -40,6 +40,30 @@ class RecordMessageTest(unittest.TestCase):
             self.assertEqual(json.loads(files[0].read_text())["id"], files[0].parent.name)
             check.assert_called_once()
 
+    def test_the_same_page_is_saved_once(self):
+        def message(**more):
+            return {"channel": "instagram", "sender": "sample_user", "attachments": [
+                {"url": "https://www.instagram.com/reel/abc/?igsh=2"}], **more}
+
+        def saved(**more):
+            (folder / "1" / "item.json").write_text(json.dumps({"channel": "instagram", "attachments": [
+                {"url": "https://www.instagram.com/reel/abc/"}], "kind": "note", **more}))
+
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            (folder / "1").mkdir()
+            saved()
+            self.assertTrue(rm.already_saved(message(), folder))
+            self.assertFalse(rm.already_saved(message(text="Look at the ending"), folder))
+            self.assertFalse(rm.already_saved(message(attachments=[{"url": "https://www.instagram.com/reel/x/"}]), folder))
+            self.assertFalse(rm.already_saved(message(attachments=[]), folder))
+            saved(kind="unread")
+            self.assertFalse(rm.already_saved(message(), folder))
+            # Direct media links look the same for every post once their signature is gone.
+            post = [{"url": "https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1"}]
+            saved(attachments=post)
+            self.assertFalse(rm.already_saved(message(attachments=post), folder))
+
     def test_sender_cannot_escape_the_items_folder(self):
         for name in ("..", "../x", "a/b", ".git", ""):
             self.assertIsNone(rm.SENDER.fullmatch(name), name)

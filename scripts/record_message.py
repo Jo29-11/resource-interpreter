@@ -111,6 +111,27 @@ def build_record(message, media=None):
     }
 
 
+def pages(attachments, channel):
+    """The attachments' page addresses, or None if one has no address that stays the same."""
+    found = [without_query(a.get("url") or "").rstrip("/") for a in attachments]
+    return set(found) if found and all(url and not is_media_url(url, channel) for url in found) else None
+
+
+def already_saved(message, folder):
+    """Whether this sender sent the same pages before. Typed text is a reason to read them again."""
+    wanted = pages(message.get("attachments") or [], message["channel"])
+    if not wanted or message.get("text"):
+        return False
+    for path in Path(folder).glob("*/item.json"):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        attachments = record.get("attachments") or []
+        still_waiting = "kind" not in record and record.get("interpret_attempts", 0) < 3
+        was_read = record.get("kind") not in (None, "unread")
+        if (still_waiting or was_read) and wanted <= (pages(attachments, record.get("channel")) or set()):
+            return True
+    return False
+
+
 def main(event_path, items="items", media=None):
     message = json.loads(Path(event_path).read_text())["client_payload"]["message"]
     if not SENDER.fullmatch(message["sender"]):
@@ -118,6 +139,9 @@ def main(event_path, items="items", media=None):
     target = Path(items) / message["sender"] / item_id(message) / "item.json"
     if target.exists():
         print("This message was already recorded.")
+        return
+    if already_saved(message, target.parent.parent):
+        print("The same page was already saved.")
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     if media:

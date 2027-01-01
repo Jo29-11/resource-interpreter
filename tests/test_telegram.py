@@ -8,8 +8,10 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+import interpret
 import open_links
 import tell_sender
+import web_page
 from record_message import item_id
 
 URL = "https://www.instagram.com/reel/AbC_12-x/"
@@ -53,6 +55,40 @@ class TelegramTest(unittest.TestCase):
         self.save()
         self.open({})
         self.assertFalse(json.loads(self.path.read_text())["attachments"][0]["page_check"]["opened"])
+
+    def test_keeps_the_text_of_an_article_for_claude(self):
+        self.save(attachments=[{"kind": "article", "url": "https://blog.example.com/post?id=7", "caption": None}])
+        text = "word " * 30_000
+        with mock.patch.object(open_links.web_page, "read", return_value=("A title", "An author", text)):
+            self.open({}).assert_not_called()
+        record = json.loads(self.path.read_text())
+        self.assertEqual((record["attachments"][0]["caption"], record["attachments"][0]["author"]), ("A title", "An author"))
+        sent = json.loads(interpret.gather(record, self.path.parent)[0]["text"].split("\n", 1)[1])
+        self.assertEqual(len(sent["page_text"]), 120_000)
+        self.assertEqual(sent["could_not_read"], ["Only the first 120000 of 150000 characters of the text were read."])
+
+    def test_says_why_an_article_was_not_read(self):
+        self.save(attachments=[{"kind": "article", "url": "https://blog.example.com/"}])
+        with mock.patch.object(web_page, "fetch", return_value=b"<html><body><p>Log in</p></body></html>"), \
+                mock.patch.object(web_page, "article", return_value=("Log in", None, "Log in")):
+            self.open({})
+        self.assertIn("subscription", json.loads(self.path.read_text())["attachments"][0]["page_check"]["reason"])
+
+    def test_reads_a_paper_with_its_abstract(self):
+        feed = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A made-up
+            paper</title><summary>Abstract.</summary><author><name>A</name></author></entry></feed>"""
+        with mock.patch.object(web_page, "fetch", side_effect=[feed, b"%PDF-1.7"]) as fetch, \
+                mock.patch.object(web_page, "pdf_text", return_value="text " * 100):
+            self.assertEqual(web_page.read("https://arxiv.org/abs/2401.01234")[:2], ("A made-up paper\n\nAbstract.", "A"))
+        self.assertEqual(fetch.call_args[0][0], "https://arxiv.org/pdf/2401.01234")
+
+    def test_never_connects_to_private_addresses(self):
+        for ip in ("127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "::ffff:127.0.0.1"):
+            with mock.patch.object(web_page.socket, "getaddrinfo", return_value=[(0, 0, 0, "", (ip, 443))]), \
+                    mock.patch.object(web_page.socket, "create_connection") as connect:
+                with self.assertRaises(web_page.NotReadable):
+                    web_page.read("https://looks-public.example/")
+                connect.assert_not_called()
 
     def test_opens_nothing_else(self):
         for url in ("https://example.com/", "https://www.instagram.com/some.one/", f"{URL}?next=https://example.com", None):

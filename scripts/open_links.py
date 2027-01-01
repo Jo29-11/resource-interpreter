@@ -1,10 +1,10 @@
-"""Open the Instagram links in the message that just arrived, without an Instagram login.
+"""Open the links in the message that just arrived, without a login: Instagram pages, articles and arXiv papers.
 
     python3 scripts/open_links.py <media folder>
 
 record_message.py saved only the address. This adds the caption to item.json and keeps the videos and pictures
-in the media folder as <id>-<number>, where read_media.py finds them. Private and age-restricted pages can't
-be opened this way.
+in the media folder as <id>-<number>, where read_media.py finds them. The text of an article or a paper goes
+into the item's material/ folder. Pages that need a login can't be opened.
 """
 
 import json
@@ -16,9 +16,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from record_message import MAX_BYTES, item_id
+import web_page
+from record_message import LINK_KINDS, MAX_BYTES, item_id
 
-# Only these addresses are opened, however the message was sent.
 PAGE = re.compile(r"https://www\.instagram\.com/(?:reel|p|tv)/[A-Za-z0-9_-]{5,60}/?")
 MAX_FILES = 10
 NOT_OPENED = "Instagram didn't show this page without a login. It may be private, age-restricted or deleted."
@@ -43,6 +43,23 @@ def read_page(url, folder):
     return caption, author, files
 
 
+def read_text(attachment, folder):
+    """Save the text of an article or a paper for interpret.py, and its title and author in the attachment."""
+    try:
+        caption, author, text = web_page.read(attachment["url"])
+    except web_page.NotReadable as error:
+        attachment["page_check"] = {"opened": False, "reason": str(error)}
+        print(f"::warning::A link was not opened. {error}")
+        return
+    attachment.update(caption=caption, page_check={"opened": True, "characters": len(text)}, **({"author": author} if author else {}))
+    cut = len(text) > web_page.MAX_TEXT
+    problems = [f"Only the first {web_page.MAX_TEXT} of {len(text)} characters of the text were read."] if cut else []
+    folder.mkdir(exist_ok=True)
+    (folder / f"text-{len(list(folder.glob('text-*')))}.json").write_text(json.dumps(
+        {"speech": "", "pictures": [], "problems": problems, "text": text[:web_page.MAX_TEXT]}, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Opened a link with {len(text)} characters")
+
+
 def open_links(message, media, items="items"):
     path = Path(items) / message["sender"] / item_id(message) / "item.json"
     if not path.exists():  # The same page was saved before.
@@ -52,6 +69,9 @@ def open_links(message, media, items="items"):
     Path(media).mkdir(parents=True, exist_ok=True)
     number = len(attachments)  # record_message.py uses the numbers below this one.
     for attachment in attachments:
+        if attachment.get("kind") in LINK_KINDS:
+            read_text(attachment, path.parent / "material")
+            continue
         if not PAGE.fullmatch(attachment.get("url") or ""):
             continue
         with tempfile.TemporaryDirectory() as folder:

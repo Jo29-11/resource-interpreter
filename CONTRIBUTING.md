@@ -1,8 +1,7 @@
 # Contributing
 
 Bug reports, ideas and pull requests are welcome. Good places to start are new
-[channels](README.md#add-a-channel) besides Telegram and Instagram, and reading pages behind links, such as articles, YouTube
-videos and arXiv papers.
+[channels](README.md#add-a-channel) besides Telegram and Instagram, and reading YouTube videos.
 
 ## Before you open a pull request
 

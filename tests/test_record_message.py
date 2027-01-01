@@ -40,6 +40,13 @@ class RecordMessageTest(unittest.TestCase):
             self.assertEqual(json.loads(files[0].read_text())["id"], files[0].parent.name)
             check.assert_called_once()
 
+    def test_an_article_keeps_its_whole_address(self):
+        url = "https://blog.example.com/post?id=7"
+        record = rm.build_record({"channel": "telegram", "id": "m", "sender": "a", "attachments": [{"kind": "article", "url": url}]})
+        self.assertEqual(record["attachments"][0]["url"], url)
+        self.assertNotEqual(rm.pages([{"kind": "article", "url": url}], "telegram"),
+                            rm.pages([{"kind": "article", "url": url[:-1] + "8"}], "telegram"))
+
     def test_the_same_page_is_saved_once(self):
         def message(**more):
             return {"channel": "instagram", "sender": "sample_user", "attachments": [

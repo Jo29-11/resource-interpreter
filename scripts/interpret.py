@@ -22,6 +22,7 @@ from ask_claude import BadAnswer, ClaudeUnavailable, ask_claude
 from library import sent_on, waiting, write_index
 from record_message import is_media_url
 from skill_file import plain
+from web_page import MAX_TEXT
 
 PROMPTS = Path(__file__).parent.parent / "prompts"
 MAX_ITEMS = 10
@@ -68,12 +69,13 @@ def gather(record, folder):
         "authors": [a["author"] for a in record.get("attachments") or [] if a.get("author")],
         "captions": [a["caption"] for a in record.get("attachments") or [] if a.get("caption")],
         "speech": "\n\n".join(f["speech"] for f in found if f["speech"])[:MAX_SPEECH] or None,
+        "page_text": "\n\n".join(f["text"] for f in found if f.get("text"))[:MAX_TEXT] or None,
         "could_not_read": [problem for f in found for problem in f["problems"]],
     }
     if record.get("attachments") and not found:
-        material["could_not_read"].append("Only the caption and a link arrived, not the video or picture itself.")
+        material["could_not_read"].append("Only the caption and a link arrived, not the page, video or picture itself.")
     pictures = [p for f in found for p in f["pictures"]][:MAX_PICTURES]
-    words = " ".join([material["typed_by_the_user"] or "", *material["captions"], material["speech"] or ""])
+    words = " ".join([material["typed_by_the_user"] or "", *material["captions"], material["speech"] or "", material["page_text"] or ""])
     if not pictures and len(re.sub(r"https?://\S+", "", words).strip()) < 20:
         return None
     # JSON keeps the item's text inside its quotes, so it can't pretend to be another part of this message.
